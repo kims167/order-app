@@ -2,6 +2,12 @@
 
 와이어프레임: `assets/` (주문하기 화면, 관리자 화면 wf-2)
 
+| 구분 | 절 |
+|------|-----|
+| 프론트엔드 | 4~10 |
+| 백엔드 | **12** |
+| 추후 검토 | 13 |
+
 ---
 
 ## 1. 프로젝트 개요
@@ -15,6 +21,7 @@
 ### 1.3 개발 범위
 - 주문하기 화면 (메뉴 선택 및 장바구니 기능)
 - 관리자 화면 (재고 관리 및 주문 상태 관리)
+- 백엔드 API (Node.js, Express, PostgreSQL) — **12절**
 - 데이터를 생성/조회/수정/삭제할 수 있는 기능
 
 ## 2. 기술 스택
@@ -456,18 +463,17 @@ PENDING ──[주문 접수]──► IN_PREPARATION ──[제조 완료]─�
 
 ---
 
-## 8. API 개요
+## 8. API 개요 (요약)
 
-백엔드 설계 시 경로·스키마 확정.
+상세 스펙은 **12.4 API 설계** 참고. 프론트엔드 연동 시 아래 엔드포인트를 기준으로 한다.
 
-| 동작 | API (예시) | 화면 |
-|------|------------|------|
-| 메뉴 목록 | `GET /api/menus` | 주문하기 |
-| 주문 생성 | `POST /api/orders` | 주문하기 |
-| 대시보드 집계 | `GET /api/admin/dashboard` 또는 `GET /api/orders/summary` | 관리자 |
-| 재고 목록 | `GET /api/inventory` | 관리자 |
-| 재고 수정 | `PATCH /api/inventory/:menuId` | 관리자 |
-| 주문 목록 | `GET /api/orders?status=...` | 관리자 |
+| 동작 | API | 화면 |
+|------|-----|------|
+| 메뉴·옵션 목록 조회 | `GET /api/menus` | 주문하기 |
+| 주문 생성 (+ 재고 차감) | `POST /api/orders` | 주문하기 |
+| 주문 단건 조회 | `GET /api/orders/:orderId` | 공통 |
+| 주문 목록·집계 | `GET /api/orders`, `GET /api/orders/summary` | 관리자 |
+| 재고 조회·수정 | `GET /api/menus` (관리자), `PATCH /api/menus/:menuId/stock` | 관리자 |
 | 주문 상태 변경 | `PATCH /api/orders/:orderId/status` | 관리자 |
 
 ---
@@ -504,7 +510,461 @@ PENDING ──[주문 접수]──► IN_PREPARATION ──[제조 완료]─�
 
 ---
 
-## 11. 추후 검토
+## 12. 백엔드 PRD
+
+프론트엔드(5~7절)와 연동하는 서버·DB 요구사항이다. 기술 스택은 2절(Node.js, Express, PostgreSQL)을 따른다.
+
+### 12.1 목적
+
+- 메뉴·옵션·재고·주문 데이터를 PostgreSQL에 영구 저장한다.
+- 주문 생성 시 **재고를 트랜잭션으로 차감**하고, 관리자가 주문 상태를 변경할 수 있게 한다.
+- REST API로 `ui` 프론트엔드와 통신한다.
+
+### 12.2 데이터 모델
+
+#### 12.2.1 엔티티 관계 (개요)
+
+```
+Menus 1 ── N MenuOptions N ── 1 Options
+  │
+  └── N OrderItems N ── 1 Orders
+```
+
+#### 12.2.2 Menus (메뉴)
+
+커피 메뉴 마스터. 재고 수량은 **관리자 화면**에 노출하고, 주문·품절 판단에 사용한다.
+
+| 컬럼 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `id` | UUID 또는 SERIAL | PK | 메뉴 ID |
+| `name` | VARCHAR | O | 커피 이름 (예: `아메리카노(ICE)`) |
+| `description` | TEXT | O | 설명 |
+| `price` | INTEGER | O | 기본 가격(원) |
+| `image_url` | VARCHAR | | 이미지 URL 또는 정적 경로 |
+| `stock` | INTEGER | O | 재고 수량 (0 이상, 기본 0) |
+| `is_active` | BOOLEAN | O | 판매 여부 (기본 true) |
+| `created_at` | TIMESTAMPTZ | O | 생성 일시 |
+| `updated_at` | TIMESTAMPTZ | O | 수정 일시 |
+
+**비고**
+- 주문하기 화면 API 응답에는 `name`, `description`, `price`, `image_url`, `options`, 품절 판단용 `stock`(또는 `is_sold_out`)을 포함한다.
+- 재고 **숫자 표시**는 관리자 UI 책임이나, 품절·담기 제한을 위해 클라이언트가 `stock`을 받을 수 있다.
+
+#### 12.2.3 Options (옵션)
+
+메뉴에 붙는 추가 옵션(샷 추가, 시럽 추가 등).
+
+| 컬럼 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `id` | UUID 또는 SERIAL | PK | 옵션 ID |
+| `name` | VARCHAR | O | 옵션 이름 (예: `샷 추가`) |
+| `extra_price` | INTEGER | O | 옵션 가격(원), 추가 없으면 0 |
+| `created_at` | TIMESTAMPTZ | O | 생성 일시 |
+
+#### 12.2.4 MenuOptions (메뉴–옵션 연결)
+
+어떤 메뉴에 어떤 옵션을 선택할 수 있는지 연결한다.
+
+| 컬럼 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `menu_id` | FK → menus.id | O | 연결할 메뉴 |
+| `option_id` | FK → options.id | O | 연결할 옵션 |
+| (복합 PK) | | | `(menu_id, option_id)` |
+
+#### 12.2.5 Orders (주문)
+
+| 컬럼 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `id` | UUID 또는 SERIAL | PK | 주문 ID |
+| `ordered_at` | TIMESTAMPTZ | O | 주문 일시 |
+| `status` | VARCHAR | O | `PENDING` \| `IN_PREPARATION` \| `COMPLETED` (7절) |
+| `total_amount` | INTEGER | O | 주문 총액(원) |
+| `created_at` | TIMESTAMPTZ | O | 생성 일시 |
+| `updated_at` | TIMESTAMPTZ | O | 수정 일시 |
+
+**상태와 UI 라벨 (7절·프론트 연동)**
+
+| DB `status` | 화면 라벨 | 관리자 액션 버튼 |
+|-------------|-----------|------------------|
+| `PENDING` | 주문 접수 | 제조 시작 → `IN_PREPARATION` |
+| `IN_PREPARATION` | 제조 중 | 제조 완료 → `COMPLETED` |
+| `COMPLETED` | 제조 완료 | (없음) |
+
+#### 12.2.6 OrderItems (주문 내용 — 메뉴 행)
+
+주문에 담긴 메뉴별 수량·금액. 옵션은 `order_item_options`에 저장한다.
+
+| 컬럼 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `id` | UUID 또는 SERIAL | PK | 주문 항목 ID |
+| `order_id` | FK → orders.id | O | 주문 ID |
+| `menu_id` | FK → menus.id | O | 메뉴 ID |
+| `menu_name` | VARCHAR | O | 주문 시점 메뉴명 스냅샷 |
+| `quantity` | INTEGER | O | 수량 (1 이상) |
+| `unit_price` | INTEGER | O | 행 단가(기본가+옵션 합) |
+| `line_total` | INTEGER | O | 행 소계 (`unit_price × quantity`) |
+
+#### 12.2.7 OrderItemOptions (주문 내용 — 옵션)
+
+| 컬럼 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `id` | UUID 또는 SERIAL | PK | |
+| `order_item_id` | FK → order_items.id | O | 주문 항목 |
+| `option_id` | FK → options.id | | 옵션 ID (삭제 대비 nullable) |
+| `option_name` | VARCHAR | O | 주문 시점 옵션명 스냅샷 |
+| `extra_price` | INTEGER | O | 주문 시점 옵션 추가금 |
+
+**주문 내용에 포함할 정보 (요구사항 매핑)**
+
+| 요구 항목 | 저장 위치 |
+|-----------|-------------|
+| 메뉴 | `order_items.menu_id`, `menu_name` |
+| 수량 | `order_items.quantity` |
+| 옵션 | `order_item_options` |
+| 금액 | `order_items.line_total`, `orders.total_amount` |
+| 주문 일시 | `orders.ordered_at` |
+
+#### 12.2.8 개념 스키마 (SQL 예시)
+
+```sql
+-- 요약용 DDL 예시 (구현 시 마이그레이션으로 관리)
+CREATE TABLE menus (
+  id          SERIAL PRIMARY KEY,
+  name        VARCHAR(100) NOT NULL,
+  description TEXT NOT NULL,
+  price       INTEGER NOT NULL CHECK (price >= 0),
+  image_url   VARCHAR(500),
+  stock       INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
+  is_active   BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE options (
+  id          SERIAL PRIMARY KEY,
+  name        VARCHAR(50) NOT NULL,
+  extra_price INTEGER NOT NULL DEFAULT 0 CHECK (extra_price >= 0),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE menu_options (
+  menu_id    INTEGER NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
+  option_id  INTEGER NOT NULL REFERENCES options(id) ON DELETE CASCADE,
+  PRIMARY KEY (menu_id, option_id)
+);
+
+CREATE TABLE orders (
+  id           SERIAL PRIMARY KEY,
+  ordered_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  status       VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+  total_amount INTEGER NOT NULL CHECK (total_amount >= 0),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE order_items (
+  id          SERIAL PRIMARY KEY,
+  order_id    INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  menu_id     INTEGER NOT NULL REFERENCES menus(id),
+  menu_name   VARCHAR(100) NOT NULL,
+  quantity    INTEGER NOT NULL CHECK (quantity > 0),
+  unit_price  INTEGER NOT NULL CHECK (unit_price >= 0),
+  line_total  INTEGER NOT NULL CHECK (line_total >= 0)
+);
+
+CREATE TABLE order_item_options (
+  id             SERIAL PRIMARY KEY,
+  order_item_id  INTEGER NOT NULL REFERENCES order_items(id) ON DELETE CASCADE,
+  option_id      INTEGER REFERENCES options(id),
+  option_name    VARCHAR(50) NOT NULL,
+  extra_price    INTEGER NOT NULL DEFAULT 0
+);
+```
+
+---
+
+### 12.3 데이터 스키마 기준 사용자 흐름
+
+프론트엔드 동작과 DB 읽기/쓰기 순서를 정리한다.
+
+#### 흐름 1. 메뉴 조회 → 화면 표시
+
+1. 클라이언트가 `GET /api/menus`를 호출한다.
+2. 서버는 `menus`와 연결된 `options`(via `menu_options`)를 조회해 반환한다.
+3. **주문하기** 화면: 이름, 설명, 가격, 이미지, 옵션 목록을 표시한다. `stock`으로 품절·담기 가능 여부를 판단한다.
+4. **관리자** 화면: 동일 메뉴 데이터에서 **재고 수량(`stock`)** 을 재고 현황 카드에 표시한다.
+
+#### 흐름 2. 메뉴 선택 → 장바구니 (클라이언트)
+
+1. 사용자가 메뉴·옵션을 선택하고 **담기**를 누른다.
+2. 이 단계에서는 DB에 쓰지 않고, 브라우저 **장바구니 상태**에만 적재한다(5절).
+3. 서버 재고와의 정합성은 **주문 생성 API** 및 (선택) 담기 전 `stock` 검증으로 맞춘다.
+
+#### 흐름 3. 주문하기 → Orders 저장 + 재고 차감
+
+1. 장바구니에서 **주문하기** 클릭 시 `POST /api/orders`로 주문 본문을 전송한다.
+2. 서버는 **트랜잭션** 내에서:
+   - 메뉴별 주문 수량 ≤ `menus.stock` 검증
+   - `orders` 1건 insert (`status = PENDING`, `ordered_at`, `total_amount`)
+   - `order_items`, `order_item_options` insert (메뉴, 수량, 옵션, 금액 스냅샷)
+   - `menus.stock` 차감
+3. 실패 시 롤백 후 4xx/5xx와 오류 메시지 반환(재고 부족 등).
+
+#### 흐름 4. 관리자 — 주문 현황·상태 변경
+
+1. `GET /api/orders`(및 `GET /api/orders/summary`)로 주문 목록·대시보드 집계를 조회한다.
+2. **주문 현황**에 주문 일시, 주문 내용(메뉴·수량·옵션), 금액을 표시한다.
+3. 신규 주문의 기본 상태는 **`PENDING`(주문 접수)** 이다.
+4. 관리자가 **제조 시작**(UI)을 누르면 `PATCH /api/orders/:id/status`로 `IN_PREPARATION`(제조 중)으로 변경한다.
+5. **제조 완료**를 누르면 `COMPLETED`(제조 완료)로 변경한다.
+
+```
+[PENDING] ──제조 시작──► [IN_PREPARATION] ──제조 완료──► [COMPLETED]
+```
+
+#### 흐름 5. 관리자 — 재고 수동 조정
+
+1. `PATCH /api/menus/:menuId/stock`으로 `stock`을 증감한다(0 미만 불가).
+2. 이후 `GET /api/menus` 시 반영된 재고가 주문하기 품절·관리자 재고 현황에 반영된다.
+
+---
+
+### 12.4 API 설계
+
+Base URL 예: `http://localhost:3000/api`  
+응답 형식 권장: JSON `{ "data": ... }` / 오류 `{ "error": { "message": "..." } }`
+
+#### 12.4.1 `GET /api/menus` — 메뉴·옵션 목록
+
+**목적:** 주문하기 화면 진입 시 DB에서 커피 메뉴 목록을 불러와 표시한다.
+
+**Query (선택)**
+
+| 파라미터 | 설명 |
+|----------|------|
+| `include_stock` | `true`(기본): 재고 포함. 관리자·품절 판단용 |
+
+**Response 200 (예시)**
+
+```json
+{
+  "data": [
+    {
+      "id": 1,
+      "name": "아메리카노(ICE)",
+      "description": "시원하고 깔끔한 아이스 아메리카노",
+      "price": 4000,
+      "imageUrl": "/images/americano-ice.svg",
+      "stock": 10,
+      "isSoldOut": false,
+      "options": [
+        { "id": 1, "name": "샷 추가", "extraPrice": 500 },
+        { "id": 2, "name": "시럽 추가", "extraPrice": 0 }
+      ]
+    }
+  ]
+}
+```
+
+**비고:** `isSoldOut = stock <= 0` 서버 계산 권장.
+
+---
+
+#### 12.4.2 `POST /api/orders` — 주문 생성 및 재고 수정
+
+**목적:** 사용자가 **주문하기**를 누르면 주문 정보를 DB에 저장하고, 해당 메뉴의 **재고를 차감**한다.
+
+**Request body**
+
+```json
+{
+  "items": [
+    {
+      "menuId": 1,
+      "quantity": 2,
+      "optionIds": [1]
+    },
+    {
+      "menuId": 3,
+      "quantity": 1,
+      "optionIds": []
+    }
+  ]
+}
+```
+
+서버 처리:
+1. 각 `menuId`의 현재 `price`, `options.extra_price`로 `unit_price`, `line_total` 계산
+2. 메뉴별 `quantity` 합이 `stock` 이하인지 검증
+3. `orders`, `order_items`, `order_item_options` 저장
+4. `menus.stock` 감소
+
+**Response 201**
+
+```json
+{
+  "data": {
+    "id": 42,
+    "orderedAt": "2026-06-03T09:15:00.000Z",
+    "status": "PENDING",
+    "totalAmount": 12500,
+    "items": [
+      {
+        "menuName": "아메리카노(ICE)",
+        "quantity": 2,
+        "options": [{ "name": "샷 추가", "extraPrice": 500 }],
+        "lineTotal": 9000
+      }
+    ]
+  }
+}
+```
+
+**오류**
+
+| HTTP | 상황 |
+|------|------|
+| 400 | 요청 본문 오류, 수량 0 이하 |
+| 409 | 재고 부족 |
+| 404 | 존재하지 않는 menuId / optionId |
+
+---
+
+#### 12.4.3 `GET /api/orders/:orderId` — 주문 단건 조회
+
+**목적:** 주문 ID를 전달하면 해당 주문 정보(일시, 내용, 상태, 금액)를 반환한다.
+
+**Response 200**
+
+```json
+{
+  "data": {
+    "id": 42,
+    "orderedAt": "2026-06-03T09:15:00.000Z",
+    "status": "PENDING",
+    "totalAmount": 12500,
+    "items": [
+      {
+        "menuName": "아메리카노(ICE) (샷 추가)",
+        "quantity": 1,
+        "lineTotal": 4500
+      }
+    ]
+  }
+}
+```
+
+**Response 404** — 주문 없음
+
+---
+
+#### 12.4.4 `GET /api/orders` — 주문 목록 (관리자)
+
+**Query (선택)**
+
+| 파라미터 | 설명 |
+|----------|------|
+| `status` | `PENDING`, `IN_PREPARATION`, `COMPLETED` 필터 |
+| `limit`, `offset` | 페이지네이션 |
+
+**Response 200** — 최신 `ordered_at` 순 배열
+
+---
+
+#### 12.4.5 `GET /api/orders/summary` — 대시보드 집계 (관리자)
+
+**Response 200**
+
+```json
+{
+  "data": {
+    "total": 10,
+    "pending": 2,
+    "inPreparation": 1,
+    "completed": 7
+  }
+}
+```
+
+---
+
+#### 12.4.6 `PATCH /api/orders/:orderId/status` — 주문 상태 변경 (관리자)
+
+**Request body**
+
+```json
+{
+  "status": "IN_PREPARATION"
+}
+```
+
+**규칙:** 허용 전이만 수용 — `PENDING` → `IN_PREPARATION` → `COMPLETED` (7절). 잘못된 전이는 400.
+
+**Response 200** — 갱신된 주문 객체
+
+---
+
+#### 12.4.7 `PATCH /api/menus/:menuId/stock` — 재고 수정 (관리자)
+
+**Request body (예시)**
+
+```json
+{
+  "delta": 1
+}
+```
+
+또는
+
+```json
+{
+  "stock": 10
+}
+```
+
+**규칙:** `stock`은 0 이상. `delta` 방식 시 결과가 0 미만이면 400.
+
+**Response 200** — 갱신된 메뉴(`id`, `name`, `stock` 등)
+
+---
+
+### 12.5 비기능 요구사항
+
+| 항목 | 요구사항 |
+|------|----------|
+| 트랜잭션 | `POST /api/orders`는 주문 저장과 재고 차감을 단일 트랜잭션으로 처리 |
+| 동시성 | 동시 주문 시 재고 음수 방지 (`SELECT … FOR UPDATE` 또는 원자적 `UPDATE … WHERE stock >= ?`) |
+| CORS | 프론트(`ui` dev 서버) Origin 허용 |
+| 인증 | MVP 제외 (3절) |
+| 시드 | `menus`, `options`, `menu_options` 초기 데이터 마이그레이션/시드 스크립트 제공 |
+
+---
+
+### 12.6 백엔드 수용 기준
+
+- [ ] `GET /api/menus`로 메뉴·옵션·재고(또는 품절 플래그)를 조회할 수 있다.
+- [ ] `POST /api/orders`로 주문 일시·내용(메뉴, 수량, 옵션, 금액)이 저장되고, 재고가 차감된다.
+- [ ] 재고 부족 시 주문이 거절되고 DB가 롤백된다.
+- [ ] `GET /api/orders/:orderId`로 단건 주문을 조회할 수 있다.
+- [ ] 관리자용 주문 목록·집계·상태 변경·재고 PATCH API가 동작한다.
+- [ ] 주문 생성 시 기본 상태는 `PENDING`이다.
+- [ ] 상태는 `PENDING` → `IN_PREPARATION` → `COMPLETED`만 허용된다.
+
+---
+
+### 12.7 프론트엔드 연동 메모
+
+| 프론트 (현재) | 백엔드 연동 시 |
+|---------------|----------------|
+| `localStorage` + mock | 위 API로 교체 |
+| `src/api/menus.js` | `GET /api/menus` 호출 |
+| `StoreContext.placeOrder` | `POST /api/orders` |
+| `StoreContext.advanceOrderStatus` | `PATCH /api/orders/:id/status` |
+| `StoreContext.adjustStock` | `PATCH /api/menus/:id/stock` |
+
+---
+
+## 13. 추후 검토
 
 **주문하기**
 - 장바구니 수량 +/-, 항목 삭제
@@ -520,3 +980,9 @@ PENDING ──[주문 접수]──► IN_PREPARATION ──[제조 완료]─�
 
 **공통**
 - 반응형 모바일 레이아웃 상세
+
+**백엔드**
+- 주문 취소·재고 복구 API
+- 메뉴·옵션 CRUD 관리 API
+- 페이지네이션·기간 필터
+- API 인증·Rate limit
