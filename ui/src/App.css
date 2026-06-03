@@ -14,6 +14,27 @@
   box-sizing: border-box;
 }
 
+/* 주문하기·관리자 공통 섹션 스타일 */
+.page-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.section-title,
+.cart-title {
+  margin: 0 0 1rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.section-panel {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  padding: 1.25rem 1.5rem;
+}
+
 /* 헤더 활성 탭 · 담기 · 장바구니 주문하기 공통 */
 .btn-action,
 .nav-tab--active {

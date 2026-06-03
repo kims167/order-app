@@ -1,0 +1,86 @@
+.inventory-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+.inventory-card {
+  flex: 1 1 160px;
+  max-width: 220px;
+  min-width: 160px;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.inventory-card-name {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.inventory-card-stock {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.inventory-status {
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+}
+
+.inventory-status--normal {
+  color: var(--color-primary-dark);
+  background: var(--color-primary-bg);
+}
+
+.inventory-status--caution {
+  color: #9a6700;
+  background: #fff3cd;
+}
+
+.inventory-status--soldout {
+  color: #9b2226;
+  background: #fde8e8;
+}
+
+.inventory-card-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  width: 100%;
+  justify-content: center;
+}
+
+.inventory-btn {
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 2px solid var(--color-primary);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1;
+  transition: background 0.15s;
+}
+
+.inventory-btn:hover:not(:disabled) {
+  background: var(--color-primary-bg);
+}
+
+.inventory-btn:disabled {
+  border-color: var(--color-border);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}

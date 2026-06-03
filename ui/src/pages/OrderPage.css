@@ -13,3 +13,52 @@
   flex-wrap: wrap;
   gap: 1.25rem;
 }
+
+.menu-state {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.menu-state--error p {
+  margin: 0 0 1rem;
+  color: #9b2226;
+  font-weight: 600;
+}
+
+.menu-state--loading p {
+  margin: 0 0 1rem;
+  color: var(--color-text-muted);
+}
+
+.menu-skeleton-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  justify-content: center;
+}
+
+.menu-skeleton-card {
+  width: 220px;
+  height: 320px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--color-primary-bg) 25%,
+    #eef5ef 50%,
+    var(--color-primary-bg) 75%
+  );
+  background-size: 200% 100%;
+  animation: menu-skeleton-shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes menu-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}

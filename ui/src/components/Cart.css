@@ -1,15 +1,4 @@
-.cart {
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-surface);
-  padding: 1.25rem 1.5rem;
-}
-
-.cart-title {
-  margin: 0 0 1rem;
-  font-size: 1.1rem;
-  font-weight: 700;
-}
+/* .cart 패널·제목 스타일은 App.css .section-panel, .section-title 공통 */
 
 .cart-message {
   margin: 0 0 0.75rem;

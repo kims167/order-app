@@ -7,6 +7,7 @@ React + Vite 기반 프론트엔드입니다. [docs/PRD.md](../docs/PRD.md)를 �
 - React 18
 - JavaScript (JSX, `.jsx`)
 - Vite 6
+- Vitest (유틸 단위 테스트)
 
 ## 시작하기
 
@@ -26,17 +27,35 @@ npm run dev
 | `npm run build` | 프로덕션 빌드 (`dist/`) |
 | `npm run preview` | 빌드 결과 미리보기 |
 | `npm run lint` | ESLint 검사 |
+| `npm test` | Vitest 단위 테스트 |
+
+## 데이터 저장
+
+주문·재고·장바구니는 `localStorage`에 저장되어 새로고침 후에도 유지됩니다.
+
+- `cozy-inventory`
+- `cozy-orders`
+- `cozy-cart`
+
+## 메뉴 로딩 오류 테스트
+
+메뉴 조회 실패 UI를 확인하려면 주소에 `?simulateMenuError=1`을 붙이세요.
+
+예: `http://localhost:5173/?simulateMenuError=1`
 
 ## 폴더 구조
 
 ```
 ui/
-├── public/          # 정적 파일
+├── public/          # favicon 등 정적 파일
 ├── src/
-│   ├── assets/      # 이미지 등
-│   ├── App.jsx      # 루트 컴포넌트
-│   ├── main.jsx     # 엔트리
-│   └── index.css    # 전역 스타일
+│   ├── api/         # 메뉴 조회 (mock)
+│   ├── assets/menus # 메뉴 이미지 (SVG)
+│   ├── components/  # UI 컴포넌트
+│   ├── context/     # Store, Cart 상태
+│   ├── data/        # 메뉴·재고 시드
+│   ├── hooks/       # useMenus 등
+│   └── utils/       # 순수 함수 + 테스트
 ├── index.html
 └── vite.config.js
 ```

@@ -1,16 +1,5 @@
-.admin-placeholder {
-  padding: 2rem;
-  border: 1px dashed var(--color-border);
-  border-radius: 8px;
-  text-align: center;
-  color: var(--color-text-muted);
-}
-
-.admin-placeholder-hint {
-  margin-top: 0.5rem;
-  font-size: 0.9rem;
-}
-
-.admin-placeholder strong {
-  color: var(--color-primary);
+.admin-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
 }

@@ -2,12 +2,17 @@ import { useState } from 'react'
 import { MENU_OPTIONS } from '../data/menus.js'
 import { formatPrice } from '../utils/format.js'
 import { useCart } from '../context/CartContext.jsx'
+import { useStore } from '../context/StoreContext.jsx'
 import './MenuCard.css'
 
 export default function MenuCard({ menu }) {
-  const { addToCart } = useCart()
+  const { addToCart, lines } = useCart()
+  const { isMenuAvailable } = useStore()
   const [selectedOptionIds, setSelectedOptionIds] = useState([])
   const [imageFailed, setImageFailed] = useState(false)
+  const [addError, setAddError] = useState(null)
+
+  const unavailable = !isMenuAvailable(menu.id, lines)
 
   const toggleOption = (optionId) => {
     setSelectedOptionIds((prev) =>
@@ -15,19 +20,29 @@ export default function MenuCard({ menu }) {
         ? prev.filter((id) => id !== optionId)
         : [...prev, optionId],
     )
+    setAddError(null)
   }
 
   const handleAdd = () => {
-    if (menu.soldOut) return
+    if (unavailable) return
 
     const selectedOptions = MENU_OPTIONS.filter((opt) =>
       selectedOptionIds.includes(opt.id),
     )
-    addToCart(menu, selectedOptions)
+    const result = addToCart(menu, selectedOptions)
+
+    if (!result.ok) {
+      setAddError(result.error)
+      return
+    }
+
+    setAddError(null)
   }
 
   return (
-    <article className={`menu-card${menu.soldOut ? ' menu-card--sold-out' : ''}`}>
+    <article
+      className={`menu-card${unavailable ? ' menu-card--sold-out' : ''}`}
+    >
       <div className="menu-card-image">
         {!imageFailed ? (
           <img
@@ -48,7 +63,7 @@ export default function MenuCard({ menu }) {
         <p className="menu-card-price">{formatPrice(menu.basePrice)}</p>
         <p className="menu-card-desc">{menu.description}</p>
 
-        <fieldset className="menu-card-options" disabled={menu.soldOut}>
+        <fieldset className="menu-card-options" disabled={unavailable}>
           <legend className="visually-hidden">옵션 선택</legend>
           {MENU_OPTIONS.map((option) => (
             <label key={option.id} className="menu-card-option">
@@ -65,13 +80,18 @@ export default function MenuCard({ menu }) {
           ))}
         </fieldset>
 
-        {menu.soldOut && <p className="menu-card-badge">품절</p>}
+        {unavailable && <p className="menu-card-badge">품절</p>}
+        {addError && (
+          <p className="menu-card-error" role="alert">
+            {addError}
+          </p>
+        )}
 
         <button
           type="button"
           className="btn-action menu-card-add"
           onClick={handleAdd}
-          disabled={menu.soldOut}
+          disabled={unavailable}
         >
           담기
         </button>

@@ -31,7 +31,10 @@ export default [
       'react/prop-types': 'off',
       'react-refresh/only-export-components': [
         'warn',
-        { allowConstantExport: true, allowExportNames: ['useCart'] },
+        {
+          allowConstantExport: true,
+          allowExportNames: ['useCart', 'useStore'],
+        },
       ],
     },
   },

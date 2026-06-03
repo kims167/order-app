@@ -17,7 +17,6 @@ export const MENUS = [
     basePrice: 4000,
     description: '시원하고 깔끔한 아이스 아메리카노',
     image: americanoIceImg,
-    soldOut: false,
   },
   {
     id: 'americano-hot',
@@ -25,7 +24,6 @@ export const MENUS = [
     basePrice: 4000,
     description: '고소한 원두 향의 핫 아메리카노',
     image: americanoHotImg,
-    soldOut: false,
   },
   {
     id: 'cafe-latte',
@@ -33,7 +31,6 @@ export const MENUS = [
     basePrice: 5000,
     description: '부드러운 우유와 에스프레소의 조화',
     image: cafeLatteImg,
-    soldOut: false,
   },
   {
     id: 'vanilla-latte',
@@ -41,7 +38,6 @@ export const MENUS = [
     basePrice: 5500,
     description: '달콤한 바닐라 시럽이 들어간 라떼',
     image: vanillaLatteImg,
-    soldOut: false,
   },
   {
     id: 'caramel-macchiato',
@@ -49,7 +45,6 @@ export const MENUS = [
     basePrice: 6000,
     description: '카라멜 드리즐과 에스프레소의 달콤함',
     image: caramelMacchiatoImg,
-    soldOut: false,
   },
   {
     id: 'cold-brew',
@@ -57,6 +52,5 @@ export const MENUS = [
     basePrice: 4500,
     description: '12시간 저온 추출한 진한 콜드브루',
     image: coldBrewImg,
-    soldOut: false,
   },
 ]

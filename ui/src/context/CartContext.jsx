@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
+import { useStore } from './StoreContext.jsx'
 import {
   addCartLine,
   calcCartTotal,
@@ -8,34 +16,51 @@ import {
   getLineKey,
   removeCartLine,
 } from '../utils/cart.js'
+import { loadFromStorage, saveToStorage, STORAGE_KEYS } from '../utils/storage.js'
 
 const CartContext = createContext(null)
 
 export function CartProvider({ children }) {
-  const [lines, setLines] = useState([])
+  const { placeOrder, canAddToCart } = useStore()
+  const [lines, setLines] = useState(() =>
+    loadFromStorage(STORAGE_KEYS.cart, []),
+  )
   const [orderMessage, setOrderMessage] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const totalAmount = useMemo(() => calcCartTotal(lines), [lines])
 
-  const addToCart = useCallback((menu, selectedOptions) => {
-    const unitPrice = calcUnitPrice(menu.basePrice, selectedOptions)
-    const quantity = 1
-    const lineTotal = calcLineTotal(unitPrice, quantity)
+  useEffect(() => {
+    saveToStorage(STORAGE_KEYS.cart, lines)
+  }, [lines])
 
-    setLines((prev) =>
-      addCartLine(prev, {
-        menuId: menu.id,
-        menuName: menu.name,
-        basePrice: menu.basePrice,
-        selectedOptions,
-        unitPrice,
-        quantity,
-        lineTotal,
-      }),
-    )
-    setOrderMessage(null)
-  }, [])
+  const addToCart = useCallback(
+    (menu, selectedOptions) => {
+      const check = canAddToCart(menu.id, lines, 1)
+      if (!check.ok) {
+        return check
+      }
+
+      const unitPrice = calcUnitPrice(menu.basePrice, selectedOptions)
+      const quantity = 1
+      const lineTotal = calcLineTotal(unitPrice, quantity)
+
+      setLines((prev) =>
+        addCartLine(prev, {
+          menuId: menu.id,
+          menuName: menu.name,
+          basePrice: menu.basePrice,
+          selectedOptions,
+          unitPrice,
+          quantity,
+          lineTotal,
+        }),
+      )
+      setOrderMessage(null)
+      return { ok: true }
+    },
+    [canAddToCart, lines],
+  )
 
   const decreaseQuantity = useCallback((lineKey) => {
     setLines((prev) => decreaseCartLine(prev, lineKey))
@@ -54,7 +79,14 @@ export function CartProvider({ children }) {
     setOrderMessage(null)
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 400))
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      const result = placeOrder(lines)
+
+      if (!result.ok) {
+        setOrderMessage(result.error)
+        return
+      }
+
       setLines([])
       setOrderMessage('주문이 접수되었습니다.')
     } catch {
@@ -62,7 +94,7 @@ export function CartProvider({ children }) {
     } finally {
       setIsSubmitting(false)
     }
-  }, [lines.length, isSubmitting])
+  }, [lines, isSubmitting, placeOrder])
 
   const value = useMemo(
     () => ({
