@@ -34,6 +34,13 @@ describe('storeLogic', () => {
     expect(result.ok).toBe(true)
   })
 
+  it('validates order stock with numeric menu ids', () => {
+    const numericInventory = [{ menuId: 1, name: '아메리카노(ICE)', stock: 5 }]
+    const cartLines = [{ menuId: 1, menuName: '아메리카노(ICE)', quantity: 1 }]
+
+    expect(validateOrderStock(numericInventory, cartLines).ok).toBe(true)
+  })
+
   it('validates order stock totals by menu', () => {
     const cartLines = [
       { menuId: 'americano-ice', menuName: '아메리카노(ICE)', quantity: 1 },

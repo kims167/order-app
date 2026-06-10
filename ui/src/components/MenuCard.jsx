@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { MENU_OPTIONS } from '../data/menus.js'
 import { formatPrice } from '../utils/format.js'
 import { useCart } from '../context/CartContext.jsx'
 import { useStore } from '../context/StoreContext.jsx'
@@ -13,6 +12,7 @@ export default function MenuCard({ menu }) {
   const [addError, setAddError] = useState(null)
 
   const unavailable = !isMenuAvailable(menu.id, lines)
+  const menuOptions = menu.options ?? []
 
   const toggleOption = (optionId) => {
     setSelectedOptionIds((prev) =>
@@ -26,7 +26,7 @@ export default function MenuCard({ menu }) {
   const handleAdd = () => {
     if (unavailable) return
 
-    const selectedOptions = MENU_OPTIONS.filter((opt) =>
+    const selectedOptions = menuOptions.filter((opt) =>
       selectedOptionIds.includes(opt.id),
     )
     const result = addToCart(menu, selectedOptions)
@@ -65,7 +65,7 @@ export default function MenuCard({ menu }) {
 
         <fieldset className="menu-card-options" disabled={unavailable}>
           <legend className="visually-hidden">옵션 선택</legend>
-          {MENU_OPTIONS.map((option) => (
+          {menuOptions.map((option) => (
             <label key={option.id} className="menu-card-option">
               <input
                 type="checkbox"

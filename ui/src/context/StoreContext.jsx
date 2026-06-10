@@ -6,57 +6,97 @@ import {
   useMemo,
   useState,
 } from 'react'
-import { INITIAL_INVENTORY } from '../data/inventory.js'
-import { calcOrderSummary } from '../utils/order.js'
+import { fetchMenus, patchMenuStock } from '../api/menus.js'
 import {
-  advanceOrderStatus as advanceOrderStatusPure,
+  createOrder,
+  fetchOrderSummary,
+  fetchOrders,
+  updateOrderStatus,
+} from '../api/orders.js'
+import { ORDER_NEXT_STATUS } from '../constants/orderStatus.js'
+import {
   canAddMenuToCart,
-  createOrderFromCart,
-  deductInventory,
   getRemainingStock,
   getStockForMenu,
   validateOrderStock,
 } from '../utils/storeLogic.js'
-import { loadFromStorage, saveToStorage, STORAGE_KEYS } from '../utils/storage.js'
 
 const StoreContext = createContext(null)
 
-function createOrderId() {
-  return `order-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-}
-
-function mergeInventoryWithMenus(saved) {
-  if (!Array.isArray(saved)) return INITIAL_INVENTORY
-
-  return INITIAL_INVENTORY.map((initial) => {
-    const found = saved.find((item) => item.menuId === initial.menuId)
-    if (!found) return initial
-    return {
-      ...initial,
-      name: initial.name,
-      stock: Math.max(0, Number(found.stock) || 0),
-    }
-  })
-}
-
 export function StoreProvider({ children }) {
-  const [inventory, setInventory] = useState(() =>
-    mergeInventoryWithMenus(loadFromStorage(STORAGE_KEYS.inventory, null)),
-  )
-  const [orders, setOrders] = useState(() =>
-    loadFromStorage(STORAGE_KEYS.orders, []),
-  )
+  const [menus, setMenus] = useState([])
+  const [menusStatus, setMenusStatus] = useState('loading')
+  const [menusError, setMenusError] = useState(null)
+  const [orders, setOrders] = useState([])
+  const [summary, setSummary] = useState({
+    total: 0,
+    pending: 0,
+    inPreparation: 0,
+    completed: 0,
+  })
   const [updatingOrderId, setUpdatingOrderId] = useState(null)
 
-  const summary = useMemo(() => calcOrderSummary(orders), [orders])
+  const inventory = useMemo(
+    () =>
+      menus.map((menu) => ({
+        menuId: menu.id,
+        name: menu.name,
+        stock: menu.stock ?? 0,
+      })),
+    [menus],
+  )
+
+  const refreshMenus = useCallback(async () => {
+    setMenusStatus('loading')
+    setMenusError(null)
+
+    try {
+      const data = await fetchMenus()
+      setMenus(data)
+      setMenusStatus('success')
+    } catch (error) {
+      setMenus([])
+      setMenusStatus('error')
+      setMenusError(
+        error instanceof Error
+          ? error.message
+          : '메뉴 목록을 불러오지 못했습니다.',
+      )
+    }
+  }, [])
+
+  const refreshOrders = useCallback(async () => {
+    try {
+      const data = await fetchOrders()
+      setOrders(data)
+    } catch {
+      setOrders([])
+    }
+  }, [])
+
+  const refreshSummary = useCallback(async () => {
+    try {
+      const data = await fetchOrderSummary()
+      setSummary(data)
+    } catch {
+      setSummary({
+        total: 0,
+        pending: 0,
+        inPreparation: 0,
+        completed: 0,
+      })
+    }
+  }, [])
+
+  const refreshAdminData = useCallback(async () => {
+    await Promise.all([refreshOrders(), refreshSummary()])
+  }, [refreshOrders, refreshSummary])
 
   useEffect(() => {
-    saveToStorage(STORAGE_KEYS.inventory, inventory)
-  }, [inventory])
-
-  useEffect(() => {
-    saveToStorage(STORAGE_KEYS.orders, orders)
-  }, [orders])
+    refreshMenus()
+    refreshOrders()
+    refreshSummary()
+  }, [refreshMenus, refreshOrders, refreshSummary])
 
   const getStock = useCallback(
     (menuId) => getStockForMenu(inventory, menuId),
@@ -64,7 +104,8 @@ export function StoreProvider({ children }) {
   )
 
   const isMenuAvailable = useCallback(
-    (menuId, cartLines = []) => getRemainingStock(inventory, cartLines, menuId) > 0,
+    (menuId, cartLines = []) =>
+      getRemainingStock(inventory, cartLines, menuId) > 0,
     [inventory],
   )
 
@@ -74,42 +115,55 @@ export function StoreProvider({ children }) {
     [inventory],
   )
 
-  const adjustStock = useCallback((menuId, delta) => {
-    setInventory((prev) =>
-      prev.map((item) => {
-        if (item.menuId !== menuId) return item
-        return { ...item, stock: Math.max(0, item.stock + delta) }
-      }),
-    )
-  }, [])
+  const adjustStock = useCallback(
+    async (menuId, delta) => {
+      await patchMenuStock(menuId, { delta })
+      await refreshMenus()
+    },
+    [refreshMenus],
+  )
 
   const placeOrder = useCallback(
-    (cartLines) => {
+    async (cartLines) => {
       const validation = validateOrderStock(inventory, cartLines)
       if (!validation.ok) return validation
 
-      setInventory((prev) => deductInventory(prev, cartLines))
-
-      const order = createOrderFromCart(cartLines, createOrderId)
-
-      setOrders((prev) => [order, ...prev])
-      return { ok: true, order }
+      try {
+        const order = await createOrder(cartLines)
+        await Promise.all([refreshMenus(), refreshOrders(), refreshSummary()])
+        return { ok: true, order }
+      } catch (error) {
+        return {
+          ok: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : '주문에 실패했습니다. 다시 시도해 주세요.',
+        }
+      }
     },
-    [inventory],
+    [inventory, refreshMenus, refreshOrders, refreshSummary],
   )
 
-  const advanceOrderStatus = useCallback(async (orderId) => {
-    if (updatingOrderId) return
+  const advanceOrderStatus = useCallback(
+    async (orderId) => {
+      if (updatingOrderId) return
 
-    setUpdatingOrderId(orderId)
+      const order = orders.find((item) => item.id === orderId)
+      const nextStatus = order ? ORDER_NEXT_STATUS[order.status] : null
+      if (!nextStatus) return
 
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 200))
-      setOrders((prev) => advanceOrderStatusPure(prev, orderId))
-    } finally {
-      setUpdatingOrderId(null)
-    }
-  }, [updatingOrderId])
+      setUpdatingOrderId(orderId)
+
+      try {
+        await updateOrderStatus(orderId, nextStatus)
+        await refreshAdminData()
+      } finally {
+        setUpdatingOrderId(null)
+      }
+    },
+    [orders, updatingOrderId, refreshAdminData],
+  )
 
   const displayOrders = useMemo(
     () =>
@@ -121,6 +175,9 @@ export function StoreProvider({ children }) {
 
   const value = useMemo(
     () => ({
+      menus,
+      menusStatus,
+      menusError,
       inventory,
       orders,
       displayOrders,
@@ -132,8 +189,13 @@ export function StoreProvider({ children }) {
       adjustStock,
       placeOrder,
       advanceOrderStatus,
+      refreshMenus,
+      refreshAdminData,
     }),
     [
+      menus,
+      menusStatus,
+      menusError,
       inventory,
       orders,
       displayOrders,
@@ -145,6 +207,8 @@ export function StoreProvider({ children }) {
       adjustStock,
       placeOrder,
       advanceOrderStatus,
+      refreshMenus,
+      refreshAdminData,
     ],
   )
 

@@ -1,14 +1,20 @@
 import { ORDER_NEXT_STATUS, ORDER_STATUS } from '../constants/orderStatus.js'
 import { calcCartTotal } from './cart.js'
 
+function sameMenuId(a, b) {
+  return String(a) === String(b)
+}
+
 export function getCartQuantityForMenu(cartLines, menuId) {
   return cartLines
-    .filter((line) => line.menuId === menuId)
+    .filter((line) => sameMenuId(line.menuId, menuId))
     .reduce((sum, line) => sum + line.quantity, 0)
 }
 
 export function getStockForMenu(inventory, menuId) {
-  return inventory.find((item) => item.menuId === menuId)?.stock ?? 0
+  return (
+    inventory.find((item) => sameMenuId(item.menuId, menuId))?.stock ?? 0
+  )
 }
 
 export function getRemainingStock(inventory, cartLines, menuId) {
@@ -20,7 +26,7 @@ export function canAddMenuToCart(inventory, cartLines, menuId, quantityToAdd = 1
   const stock = getStockForMenu(inventory, menuId)
   const inCart = getCartQuantityForMenu(cartLines, menuId)
   const menuName =
-    inventory.find((item) => item.menuId === menuId)?.name ?? '메뉴'
+    inventory.find((item) => sameMenuId(item.menuId, menuId))?.name ?? '메뉴'
 
   if (stock <= 0) {
     return { ok: false, error: `${menuName}은(는) 품절입니다.` }
@@ -42,15 +48,16 @@ export function canAddMenuToCart(inventory, cartLines, menuId, quantityToAdd = 1
 
 export function validateOrderStock(inventory, cartLines) {
   const totalsByMenu = cartLines.reduce((acc, line) => {
-    acc[line.menuId] = (acc[line.menuId] ?? 0) + line.quantity
+    const key = String(line.menuId)
+    acc[key] = (acc[key] ?? 0) + line.quantity
     return acc
   }, {})
 
   for (const [menuId, quantity] of Object.entries(totalsByMenu)) {
     const stock = getStockForMenu(inventory, menuId)
     const menuName =
-      inventory.find((item) => item.menuId === menuId)?.name ??
-      cartLines.find((l) => l.menuId === menuId)?.menuName ??
+      inventory.find((item) => sameMenuId(item.menuId, menuId))?.name ??
+      cartLines.find((line) => sameMenuId(line.menuId, menuId))?.menuName ??
       '메뉴'
 
     if (quantity > stock) {
@@ -63,12 +70,13 @@ export function validateOrderStock(inventory, cartLines) {
 
 export function deductInventory(inventory, cartLines) {
   const totalsByMenu = cartLines.reduce((acc, line) => {
-    acc[line.menuId] = (acc[line.menuId] ?? 0) + line.quantity
+    const key = String(line.menuId)
+    acc[key] = (acc[key] ?? 0) + line.quantity
     return acc
   }, {})
 
   return inventory.map((item) => {
-    const ordered = totalsByMenu[item.menuId]
+    const ordered = totalsByMenu[String(item.menuId)]
     if (!ordered) return item
     return { ...item, stock: Math.max(0, item.stock - ordered) }
   })

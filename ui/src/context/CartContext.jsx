@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react'
 import { useStore } from './StoreContext.jsx'
+import { loadCartFromStorage } from '../utils/cartStorage.js'
 import {
   addCartLine,
   calcCartTotal,
@@ -16,15 +17,13 @@ import {
   getLineKey,
   removeCartLine,
 } from '../utils/cart.js'
-import { loadFromStorage, saveToStorage, STORAGE_KEYS } from '../utils/storage.js'
+import { saveToStorage, STORAGE_KEYS } from '../utils/storage.js'
 
 const CartContext = createContext(null)
 
 export function CartProvider({ children }) {
   const { placeOrder, canAddToCart } = useStore()
-  const [lines, setLines] = useState(() =>
-    loadFromStorage(STORAGE_KEYS.cart, []),
-  )
+  const [lines, setLines] = useState(() => loadCartFromStorage())
   const [orderMessage, setOrderMessage] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -79,8 +78,7 @@ export function CartProvider({ children }) {
     setOrderMessage(null)
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 300))
-      const result = placeOrder(lines)
+      const result = await placeOrder(lines)
 
       if (!result.ok) {
         setOrderMessage(result.error)
